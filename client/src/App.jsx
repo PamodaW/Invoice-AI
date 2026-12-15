@@ -1,45 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
-import { getInvoices } from "./api";
-import InvoiceForm from "./InvoiceForm";
-import InvoiceList from "./InvoiceList";
-import { formatCurrency, getRecordStatus } from "./invoiceUtils";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { deleteInvoice, getHealth, getInvoices } from "./api";
+import ExtractionHistory from "./ExtractionHistory";
+import ExtractorWorkspace from "./ExtractorWorkspace";
+import { getRecordType } from "./invoiceUtils";
 import "./App.css";
 
-function Icon({ name, size = 18 }) {
+function Icon({ name, size = 16 }) {
   const paths = {
-    sparkles: (
+    stamp: (
       <>
-        <path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z" />
-        <path d="m19 14 1 2.5 2.5 1-2.5 1L19 21l-1-2.5-2.5-1 2.5-1 1-2.5Z" />
+        <rect x="4" y="3" width="16" height="18" rx="2" />
+        <path d="M8 8h8M8 12h8M8 16h4" />
       </>
     ),
-    arrow: <path d="M5 12h14m-7-7 7 7-7 7" />,
-    receipt: (
+    sun: (
       <>
-        <path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z" />
-        <path d="M9 8h6M9 12h6M9 16h3" />
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" />
       </>
     ),
-    wallet: (
+    moon: <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" />,
+    upload: (
       <>
-        <rect x="3" y="5" width="18" height="15" rx="2" />
-        <path d="M3 9h18m-5 5h2" />
-        <path d="M6 5V3h12v2" />
+        <path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5" />
+        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
       </>
     ),
-    check: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="m8 12 2.5 2.5L16 9" />
-      </>
-    ),
-    clock: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-      </>
-    ),
-    plus: <path d="M12 5v14m-7-7h14" />,
     retry: (
       <>
         <path d="M20 7v5h-5" />
@@ -56,7 +42,7 @@ function Icon({ name, size = 18 }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -65,17 +51,42 @@ function Icon({ name, size = 18 }) {
   );
 }
 
+function getInitialTheme() {
+  try {
+    return localStorage.getItem("invoice-ai-theme") || "dark";
+  } catch {
+    return "dark";
+  }
+}
+
 function App() {
-  const [invoices, setInvoices] = useState([]);
+  const [theme, setTheme] = useState(getInitialTheme);
+  const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [serverOutdated, setServerOutdated] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
+  const [activeRecord, setActiveRecord] = useState(null);
+  const [editorKey, setEditorKey] = useState(0);
+  const [deletingId, setDeletingId] = useState(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("invoice-ai-theme", theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   useEffect(() => {
     let active = true;
-    getInvoices()
-      .then((data) => {
-        if (active) setInvoices(data);
+    Promise.all([getInvoices(), getHealth().catch(() => null)])
+      .then(([data, health]) => {
+        if (!active) return;
+        setRecords(data);
+        setServerOutdated(Boolean(health && Number(health.schemaVersion || 1) < 2));
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -90,151 +101,176 @@ function App() {
   }, [reloadCount]);
 
   const stats = useMemo(() => {
-    const outstanding = invoices
-      .filter((invoice) => getRecordStatus(invoice) !== "paid")
-      .reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0);
+    const receipts = records.filter((r) => getRecordType(r) === "receipt").length;
+    const invoices = records.filter((r) => getRecordType(r) === "invoice").length;
+    const lineItems = records.reduce(
+      (sum, r) => sum + (Array.isArray(r.lineItems) ? r.lineItems.length : 0),
+      0
+    );
+    return { total: records.length, receipts, invoices, lineItems };
+  }, [records]);
 
-    return {
-      total: invoices.length,
-      outstanding,
-      paid: invoices.filter((invoice) => getRecordStatus(invoice) === "paid").length,
-      overdue: invoices.filter((invoice) => getRecordStatus(invoice) === "overdue").length,
-    };
-  }, [invoices]);
+  function scrollToWorkspace() {
+    document
+      .getElementById("extractor-workspace")
+      ?.scrollIntoView({ behavior: "smooth" });
+  }
 
-  function scrollToForm() {
-    document.getElementById("create-invoice")?.scrollIntoView({ behavior: "smooth" });
+  function handleSaved(savedRecord, isUpdate) {
+    setRecords((prev) =>
+      isUpdate
+        ? prev.map((item) => (item.id === savedRecord.id ? savedRecord : item))
+        : [savedRecord, ...prev]
+    );
+    setActiveRecord(savedRecord);
+  }
+
+  async function handleDelete(id) {
+    setDeletingId(id);
+    try {
+      await deleteInvoice(id);
+      setRecords((prev) => prev.filter((item) => item.id !== id));
+      if (activeRecord?.id === id) {
+        setActiveRecord(null);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#" aria-label="Ledger home">
-          <span className="brand-mark">
-            <Icon name="receipt" size={21} />
+        <div className="topbar-left">
+          <a className="brand" href="#" aria-label="Invoice-AI workbench">
+            <span className="brand-mark">
+              <Icon name="stamp" size={17} />
+            </span>
+            <span className="brand-wordmark">
+              INVOICE·AI
+              <small>OCR WORKBENCH</small>
+            </span>
+          </a>
+
+          <div className="header-telemetry" aria-label="Extraction statistics">
+            <span>
+              <b>{loading ? "—" : stats.total}</b> Saved
+            </span>
+            <span>
+              <b>{loading ? "—" : stats.receipts}</b> Receipts
+            </span>
+            <span>
+              <b>{loading ? "—" : stats.invoices}</b> Invoices
+            </span>
+            <span>
+              <b>{loading ? "—" : stats.lineItems}</b> Line items
+            </span>
+          </div>
+        </div>
+
+        <div className="topbar-right">
+          <span
+            className={`server-status${serverOutdated ? " is-warn" : ""}`}
+            title={
+              serverOutdated
+                ? "Server is running an older API version. Restart the backend server."
+                : "Backend API connected"
+            }
+          >
+            <i />
+            {serverOutdated ? "Restart server" : "API ready"}
           </span>
-          <span className="brand-name">
-            ledger<span>.</span>
-            <small>INVOICE WORKSPACE</small>
-          </span>
-        </a>
-        <div className="topbar-actions">
-          <span className="connection-status">
-            <span className="connection-dot" />
-            Your workspace
-          </span>
-          <button className="button button-primary topbar-button" onClick={scrollToForm}>
-            <Icon name="plus" size={17} />
-            <span>New invoice</span>
+
+          <button
+            type="button"
+            className="theme-toggle"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Light mode" : "Dark mode"}
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              scrollToWorkspace();
+              fileInputRef.current?.click();
+            }}
+          >
+            <Icon name="upload" size={14} />
+            <span>Upload document</span>
           </button>
         </div>
       </header>
 
-      <main className="dashboard">
-        <section className="welcome">
-          <div className="welcome-copy">
-            <p className="eyebrow">OVERVIEW <span>/</span> YOUR BUSINESS</p>
-            <h1>Good work deserves <span>getting paid.</span></h1>
-            <p className="welcome-description">
-              Keep your invoices and receipts together, see what’s outstanding, and make your next
-              step a little easier.
-            </p>
+      <main className="studio-main">
+        {serverOutdated && (
+          <div className="banner banner-warn" role="alert">
+            <span>
+              The backend server on port 5000 is running an older build and only returns partial
+              fields. Restart the `server` process to enable full receipt/invoice field & line-item
+              extraction.
+            </span>
           </div>
-          <div className="welcome-art" aria-hidden="true">
-            <div className="art-glow" />
-            <div className="art-card art-card-back" />
-            <div className="art-card art-card-front">
-              <span className="art-card-icon"><Icon name="receipt" size={23} /></span>
-              <span className="art-line art-line-long" />
-              <span className="art-line art-line-short" />
-              <span className="art-total-label">TOTAL DUE</span>
-              <span className="art-total">{formatCurrency(stats.outstanding)}</span>
-              <span className="art-paid"><Icon name="check" size={13} /> ON TRACK</span>
+        )}
+
+        <ExtractorWorkspace
+          key={editorKey}
+          activeRecord={activeRecord}
+          onSaved={handleSaved}
+          onResetActive={() => setActiveRecord(null)}
+          fileInputRef={fileInputRef}
+        />
+
+        <section className="archive-panel" aria-labelledby="history-title">
+          <div className="archive-header">
+            <div>
+              <span className="pane-kicker">03 / LOCAL SQLITE ARCHIVE</span>
+              <h2 id="history-title">Saved Extractions</h2>
             </div>
-            <span className="art-sparkle art-sparkle-one">✦</span>
-            <span className="art-sparkle art-sparkle-two">✦</span>
-          </div>
-        </section>
-
-        <section className="stats-grid" aria-label="Invoice and receipt summary">
-          <article className="stat-card stat-card-lavender">
-            <span className="stat-icon"><Icon name="receipt" /></span>
-            <span className="stat-label">All records</span>
-            <strong className="stat-value">{loading ? "—" : stats.total}</strong>
-            <span className="stat-footnote">In your workspace</span>
-          </article>
-          <article className="stat-card stat-card-peach">
-            <span className="stat-icon"><Icon name="wallet" /></span>
-            <span className="stat-label">Outstanding</span>
-            <strong className="stat-value">{loading ? "—" : formatCurrency(stats.outstanding)}</strong>
-            <span className="stat-footnote">Waiting to be paid</span>
-          </article>
-          <article className="stat-card stat-card-mint">
-            <span className="stat-icon"><Icon name="check" /></span>
-            <span className="stat-label">Paid</span>
-            <strong className="stat-value">{loading ? "—" : stats.paid}</strong>
-            <span className="stat-footnote">Nicely done</span>
-          </article>
-          <article className="stat-card stat-card-cream">
-            <span className="stat-icon"><Icon name="clock" /></span>
-            <span className="stat-label">Past due</span>
-            <strong className="stat-value">{loading ? "—" : stats.overdue}</strong>
-            <span className="stat-footnote">Could use a follow-up</span>
-          </article>
-        </section>
-
-        <section className="workspace-grid">
-          <InvoiceForm onCreated={(invoice) => setInvoices((previous) => [invoice, ...previous])} />
-          <section className="panel invoices-panel" aria-labelledby="invoices-title">
-            <div className="panel-heading invoices-heading">
-              <div>
-                <p className="section-eyebrow">YOUR RECORDS</p>
-                <div className="heading-with-count">
-                  <h2 id="invoices-title">Recent records</h2>
-                  {!loading && !error && <span className="count-badge">{invoices.length}</span>}
-                </div>
-                <p className="panel-description">Invoices to follow up on and receipts safely recorded.</p>
-              </div>
-              {!loading && !error && invoices.length > 0 && (
-                <span className="live-label"><span /> LIVE</span>
-              )}
-            </div>
-
-            {loading ? (
-              <div className="list-loading" role="status" aria-label="Loading records">
-                <span className="skeleton skeleton-heading" />
-                <span className="skeleton" />
-                <span className="skeleton" />
-                <span className="skeleton" />
-              </div>
-            ) : error ? (
-              <div className="load-error" role="alert">
-                <span className="error-mark">!</span>
-                <div>
-                  <strong>We couldn’t load your records</strong>
-                  <p>{error}</p>
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      setLoading(true);
-                      setError(null);
-                      setReloadCount((count) => count + 1);
-                    }}
-                  >
-                    <Icon name="retry" size={15} /> Try again
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <InvoiceList invoices={invoices} />
+            {!loading && !error && (
+              <span className="mono-badge">{records.length} stored</span>
             )}
-          </section>
-        </section>
+          </div>
 
-        <footer className="dashboard-footer">
-          <span><span className="footer-mark">✳</span> A calmer way to keep business moving.</span>
-          <span>Made for the details that matter.</span>
-        </footer>
+          {loading ? (
+            <div className="list-loading" role="status" aria-label="Loading saved extractions">
+              <span className="skeleton" />
+              <span className="skeleton" />
+            </div>
+          ) : error ? (
+            <div className="banner banner-error" role="alert">
+              <span>Failed to load saved extractions: {error}</span>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  setLoading(true);
+                  setError(null);
+                  setReloadCount((c) => c + 1);
+                }}
+              >
+                <Icon name="retry" size={14} /> Retry
+              </button>
+            </div>
+          ) : (
+            <ExtractionHistory
+              records={records}
+              activeId={activeRecord?.id ?? null}
+              onSelect={(record) => {
+                setActiveRecord(record);
+                setEditorKey((k) => k + 1);
+                scrollToWorkspace();
+              }}
+              onDelete={handleDelete}
+              deletingId={deletingId}
+            />
+          )}
+        </section>
       </main>
     </div>
   );

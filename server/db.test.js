@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-test("migrates existing invoice rows without losing their data", (t) => {
+test("migrates existing invoice rows without losing their data and adds extraction columns", (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "invoice-ai-migration-"));
   const dbPath = path.join(directory, "legacy.sqlite");
   const originalDbPath = process.env.DB_PATH;
@@ -43,12 +43,16 @@ test("migrates existing invoice rows without losing their data", (t) => {
   assert.ok(columns.includes("counterparty"));
   assert.ok(columns.includes("recordDate"));
   assert.ok(columns.includes("recordType"));
+  assert.ok(columns.includes("rawText"));
+  assert.ok(columns.includes("lineItems"));
+  assert.ok(columns.includes("currency"));
+  assert.ok(columns.includes("documentNumber"));
   assert.ok(!columns.includes("client"));
   assert.ok(!columns.includes("dueDate"));
   assert.deepEqual(
     {
       ...migratedDb
-        .prepare("SELECT counterparty, amount, recordDate, recordType, status FROM invoices")
+        .prepare("SELECT counterparty, amount, recordDate, recordType, status, rawText, lineItems, currency FROM invoices")
         .get(),
     },
     {
@@ -57,6 +61,9 @@ test("migrates existing invoice rows without losing their data", (t) => {
       recordDate: "2026-09-30",
       recordType: "invoice",
       status: "unpaid",
+      rawText: "",
+      lineItems: "[]",
+      currency: "USD",
     }
   );
 });

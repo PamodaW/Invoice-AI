@@ -1,14 +1,62 @@
+:root,
+[data-theme="dark"] {
+  --bg: #090a0e;
+  --bg-grid: rgba(255, 255, 255, 0.025);
+  --surface: #11131a;
+  --surface-2: #171a23;
+  --surface-inset: #0b0d12;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #f3f4f6;
+  --text-muted: #98a0ae;
+  --text-dim: #636b78;
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --accent-ink: #090a0e;
+  --accent-soft: rgba(245, 158, 11, 0.12);
+  --emerald: #34d399;
+  --emerald-soft: rgba(52, 211, 153, 0.12);
+  --sky: #38bdf8;
+  --sky-soft: rgba(56, 189, 248, 0.12);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f4f3ef;
+  --bg-grid: rgba(17, 19, 26, 0.03);
+  --surface: #ffffff;
+  --surface-2: #f8f7f4;
+  --surface-inset: #fafaf8;
+  --border: rgba(17, 19, 26, 0.09);
+  --border-strong: rgba(17, 19, 26, 0.18);
+  --text: #12141a;
+  --text-muted: #585f6d;
+  --text-dim: #8a919e;
+  --accent: #d97706;
+  --accent-hover: #b45309;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(217, 119, 6, 0.1);
+  --emerald: #059669;
+  --emerald-soft: rgba(5, 150, 105, 0.1);
+  --sky: #0284c7;
+  --sky-soft: rgba(2, 132, 199, 0.1);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.09);
+  --shadow: 0 10px 28px rgba(17, 19, 26, 0.06);
+  color-scheme: light;
+}
+
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #29273a;
-  background: #f7f7fb;
+  color: var(--text);
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  font-optical-sizing: auto;
-  font-weight: 400;
 }
 
 * {
@@ -19,15 +67,20 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(ellipse at 82% 0%, rgba(234, 229, 255, 0.48), transparent 34rem),
-    #f7f7fb;
+  color: var(--text);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--bg-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 button,
 input,
+select,
 textarea {
   font: inherit;
+  color: inherit;
 }
 
 button {
@@ -41,12 +94,13 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid rgba(123, 96, 235, 0.34);
-  outline-offset: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 ::selection {
-  color: #31225f;
-  background: #e4ddff;
+  color: var(--accent-ink);
+  background: var(--accent);
 }
