@@ -13,34 +13,55 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// List all invoices
+function withLegacyFields(record) {
+  return {
+    ...record,
+    client: record.counterparty,
+    dueDate: record.recordDate,
+  };
+}
+
+// List invoices and receipts
 app.get("/invoices", (req, res) => {
-  const rows = db.prepare("SELECT * FROM invoices ORDER BY id").all();
-  res.json(rows);
+  const rows = db.prepare("SELECT * FROM invoices ORDER BY id DESC").all();
+  res.json(rows.map(withLegacyFields));
 });
 
-// Create an invoice
+// Create an invoice or receipt
 app.post("/invoices", (req, res) => {
-  const { client, amount, dueDate } = req.body;
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const recordType = body.recordType || "invoice";
+  const counterparty = body.counterparty ?? body.client;
+  const recordDate = body.recordDate ?? body.dueDate;
+  const { amount } = body;
+  const status = recordType === "receipt" ? "paid" : body.status || "unpaid";
 
-  if (!client || typeof client !== "string") {
-    return res.status(400).json({ error: "client is required" });
+  if (!["invoice", "receipt"].includes(recordType)) {
+    return res.status(400).json({ error: "recordType must be invoice or receipt" });
+  }
+  if (!counterparty || typeof counterparty !== "string") {
+    return res.status(400).json({ error: "counterparty is required" });
   }
   if (typeof amount !== "number" || !(amount > 0)) {
     return res.status(400).json({ error: "amount must be a positive number" });
   }
-  if (!dueDate || Number.isNaN(Date.parse(dueDate))) {
-    return res.status(400).json({ error: "dueDate must be a valid date" });
+  if (!recordDate || Number.isNaN(Date.parse(recordDate))) {
+    return res.status(400).json({ error: "recordDate must be a valid date" });
+  }
+  if (!["paid", "unpaid"].includes(status)) {
+    return res.status(400).json({ error: "status must be paid or unpaid" });
   }
 
   const createdAt = new Date().toISOString();
   const result = db
-    .prepare("INSERT INTO invoices (client, amount, dueDate, createdAt) VALUES (?, ?, ?, ?)")
-    .run(client.trim(), amount, dueDate, createdAt);
+    .prepare(
+      "INSERT INTO invoices (counterparty, amount, recordDate, recordType, status, createdAt) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+    .run(counterparty.trim(), amount, recordDate, recordType, status, createdAt);
   const invoice = db
     .prepare("SELECT * FROM invoices WHERE id = ?")
     .get(result.lastInsertRowid);
-  res.status(201).json(invoice);
+  res.status(201).json(withLegacyFields(invoice));
 });
 
 // Use AI to pull invoice fields out of pasted text
