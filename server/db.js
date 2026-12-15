@@ -12,13 +12,44 @@ db.exec(`
     recordDate TEXT NOT NULL,
     recordType TEXT NOT NULL DEFAULT 'invoice',
     status TEXT NOT NULL DEFAULT 'unpaid',
-    createdAt TEXT NOT NULL
+    createdAt TEXT NOT NULL,
+    sourceName TEXT NOT NULL DEFAULT '',
+    sourceType TEXT NOT NULL DEFAULT 'text',
+    rawText TEXT NOT NULL DEFAULT '',
+    documentNumber TEXT NOT NULL DEFAULT '',
+    vendor TEXT NOT NULL DEFAULT '',
+    customer TEXT NOT NULL DEFAULT '',
+    issueDate TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT 'USD',
+    subtotal REAL,
+    tax REAL,
+    discount REAL,
+    paymentMethod TEXT NOT NULL DEFAULT '',
+    lineItems TEXT NOT NULL DEFAULT '[]',
+    notes TEXT NOT NULL DEFAULT ''
   )
 `);
 
 function getColumns() {
   return new Set(db.prepare("PRAGMA table_info(invoices)").all().map((column) => column.name));
 }
+
+const extraColumns = [
+  ["sourceName", "TEXT NOT NULL DEFAULT ''"],
+  ["sourceType", "TEXT NOT NULL DEFAULT 'text'"],
+  ["rawText", "TEXT NOT NULL DEFAULT ''"],
+  ["documentNumber", "TEXT NOT NULL DEFAULT ''"],
+  ["vendor", "TEXT NOT NULL DEFAULT ''"],
+  ["customer", "TEXT NOT NULL DEFAULT ''"],
+  ["issueDate", "TEXT NOT NULL DEFAULT ''"],
+  ["currency", "TEXT NOT NULL DEFAULT 'USD'"],
+  ["subtotal", "REAL"],
+  ["tax", "REAL"],
+  ["discount", "REAL"],
+  ["paymentMethod", "TEXT NOT NULL DEFAULT ''"],
+  ["lineItems", "TEXT NOT NULL DEFAULT '[]'"],
+  ["notes", "TEXT NOT NULL DEFAULT ''"],
+];
 
 db.exec("BEGIN");
 try {
@@ -39,6 +70,13 @@ try {
   columns = getColumns();
   if (!columns.has("recordType")) {
     db.exec("ALTER TABLE invoices ADD COLUMN recordType TEXT NOT NULL DEFAULT 'invoice'");
+  }
+
+  columns = getColumns();
+  for (const [name, definition] of extraColumns) {
+    if (!columns.has(name)) {
+      db.exec(`ALTER TABLE invoices ADD COLUMN ${name} ${definition}`);
+    }
   }
   db.exec("COMMIT");
 } catch (error) {

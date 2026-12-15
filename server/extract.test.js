@@ -2,23 +2,49 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { extractInvoiceFields } = require("./extract");
 
-test("extracts paid receipts and unpaid invoices with the correct dates and parties", async (t) => {
+test("extracts rich structured fields for receipts and invoices", async (t) => {
   const originalFetch = global.fetch;
   const originalApiKey = process.env.GROQ_API_KEY;
   const responses = [
     {
       recordType: "receipt",
+      documentNumber: "RCT-991",
+      vendor: "Anthropic, PBC",
+      customer: "Jane Doe",
       counterparty: "Anthropic, PBC",
-      amount: 20,
+      issueDate: "2026-08-23",
       recordDate: "2026-08-23",
+      currency: "usd",
+      subtotal: 18,
+      tax: 2,
+      discount: null,
+      amount: 20,
       status: "paid",
+      paymentMethod: "Visa 4242",
+      lineItems: [
+        { description: "Claude Pro", quantity: 1, unitPrice: 18, total: 18 },
+      ],
+      notes: "Thank you",
     },
     {
       recordType: "invoice",
+      documentNumber: "INV-2026-04",
+      vendor: "Northwind Design",
+      customer: "Acme Studio",
       counterparty: "Acme Studio",
-      amount: 240,
+      issueDate: "2026-09-01",
       recordDate: "2026-09-30",
+      currency: "EUR",
+      subtotal: 240,
+      tax: 0,
+      discount: null,
+      amount: 240,
       status: "unpaid",
+      paymentMethod: "Bank Transfer",
+      lineItems: [
+        { description: "UI Audit", quantity: 2, unitPrice: 120, total: 240 },
+      ],
+      notes: "Net 30",
     },
   ];
 
@@ -39,16 +65,43 @@ test("extracts paid receipts and unpaid invoices with the correct dates and part
 
   assert.deepEqual(await extractInvoiceFields("Anthropic receipt, $20 paid August 23, 2026"), {
     recordType: "receipt",
+    documentNumber: "RCT-991",
+    vendor: "Anthropic, PBC",
+    customer: "Jane Doe",
     counterparty: "Anthropic, PBC",
-    amount: 20,
+    issueDate: "2026-08-23",
     recordDate: "2026-08-23",
+    currency: "USD",
+    subtotal: 18,
+    tax: 2,
+    discount: null,
+    amount: 20,
     status: "paid",
+    paymentMethod: "Visa 4242",
+    lineItems: [
+      { description: "Claude Pro", quantity: 1, unitPrice: 18, total: 18 },
+    ],
+    notes: "Thank you",
   });
-  assert.deepEqual(await extractInvoiceFields("Acme invoice, $240 due September 30, 2026"), {
+
+  assert.deepEqual(await extractInvoiceFields("Acme invoice, EUR 240 due September 30, 2026"), {
     recordType: "invoice",
+    documentNumber: "INV-2026-04",
+    vendor: "Northwind Design",
+    customer: "Acme Studio",
     counterparty: "Acme Studio",
-    amount: 240,
+    issueDate: "2026-09-01",
     recordDate: "2026-09-30",
+    currency: "EUR",
+    subtotal: 240,
+    tax: 0,
+    discount: null,
+    amount: 240,
     status: "unpaid",
+    paymentMethod: "Bank Transfer",
+    lineItems: [
+      { description: "UI Audit", quantity: 2, unitPrice: 120, total: 240 },
+    ],
+    notes: "Net 30",
   });
 });

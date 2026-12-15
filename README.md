@@ -1,5 +1,5 @@
 # Invoice-AI
 
-Keep invoices and receipts in one clear workspace. AI identifies invoice clients and due dates, or receipt merchants and payment dates, and records receipts as paid.
+Extract raw OCR/PDF text and structured data (vendor, customer, document number, dates, currency, subtotal, tax, discount, total, payment method, and line items) from uploaded receipts and invoices (PNG, JPG, WEBP, PDF).
 
-On the next server start, existing invoice records are migrated in place and kept.
+Saved extractions—including full raw text and line items—are stored in SQLite (`server/invoices.db`) so you can search, reopen, edit, and export them as `.txt`, `.json`, or `.csv`. Existing database rows are migrated in place on server startup.
